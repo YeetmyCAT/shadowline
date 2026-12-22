@@ -59,3 +59,14 @@ export function liftKm(h, t) {
   const a = trueToApp(h, t), r = RE_MEAN + h; return Math.max(0, r * ((1 + nr(h)) * Math.cos(a) / Math.cos(t) - 1));
 }
 export { D2R };
+/* How refraction maps the sky around the Sun: apparent height above its centre -> true height above it. Sampled finely at the disc, coarsely out to 10 degrees, always rising, so nothing can appear twice. */
+export const BEND_N = 49, BEND_C = .006, BEND_U = 4.1; const bendAt = k => BEND_C * Math.sinh((k / (BEND_N - 1) * 2 - 1) * BEND_U);
+export function bendTable(h, alt, out = new Float32Array(BEND_N)) {
+  const lo = horizonApp(h), f = a => a - bending(h, Math.max(lo, a)), f0 = f(alt), w = .0012; let last = -9;
+  for (let k = 0; k < BEND_N; k++) { const o = bendAt(k), y = (f(alt + o - w) + 2 * f(alt + o) + f(alt + o + w)) / 4 - f0; last = out[k] = Math.max(y, last + 1e-7); }
+  const mid = out[(BEND_N - 1) / 2]; for (let k = 0; k < BEND_N; k++) out[k] -= mid; return out;
+}
+export function bendLook(t, o) { // the same smooth interpolation the shader uses
+  const x = Math.max(0, Math.min(BEND_N - 1, (Math.asinh(o / BEND_C) / BEND_U + 1) / 2 * (BEND_N - 1))), i = Math.min(BEND_N - 2, x | 0), g = x - i, a = t[Math.max(0, i - 1)], b = t[i], c = t[i + 1], d = t[Math.min(BEND_N - 1, i + 2)], m0 = Math.min((c - a) / 2, 3 * Math.min(b - a || c - b, c - b)), m1 = Math.min((d - b) / 2, 3 * Math.min(c - b, d - c || c - b));
+  return ((2 * g - 3) * g * g + 1) * b + ((g - 2) * g + 1) * g * m0 + (3 - 2 * g) * g * g * c + (g - 1) * g * g * m1 + Math.sign(o) * Math.max(0, Math.abs(o) - BEND_C * Math.sinh(BEND_U));
+}

@@ -1,7 +1,7 @@
-// For every eclipse, at several heights and Sun positions down to the horizon: the simulator must draw exactly one Sun.
-import fs from 'fs'; import { data } from './load.js'; import { bending, horizonApp, trueToApp } from '../js/atmo.js';
-const cat = JSON.parse(fs.readFileSync(new URL('../data/catalog.json', import.meta.url))), cl = (x, a, b) => Math.max(a, Math.min(b, x)), de = .0045; let n = 0, bad = 0, old = 0; const seen = new Set();
-const suns = (x, y, lim) => { let c = 0, p = null; for (let a = -.65; a <= .65; a += .0005) { const q = lim ? cl(a, -de, de) : a, v = a * x + q * q * y; if (p !== null && (p < 0) !== (v < 0)) c++; p = v; } return c; };
-for (const c of cat) { const e = data.eclipse(c.i); for (const h of [.01, 1.5, 15, 30.48, 45]) { const l = e.local(c.lat, c.lon, h), lo = horizonApp(h), f = a => a - bending(h, Math.max(lo, a)), base = l.at ? l.at.Max.app * Math.PI / 180 : .5;
-  for (const alt of [base, lo + .002, lo + .006, lo + .012, lo + .03, lo + .06]) { const t1 = f(alt + de), t0 = f(alt), t_ = f(alt - de), x = cl((t1 - t_) / (2 * de), .5, 3), y = alt - de > lo ? cl((t1 + t_ - 2 * t0) / (2 * de * de), -60, 60) : 0; n++; if (suns(x, y, true) !== 1) bad++; if (suns(x, y, false) !== 1) { old++; seen.add(c.i); } } } }
-console.log(cat.length, 'eclipses,', n, 'cases: second Sun in', bad, '| with the old formula', old); process.exit(bad ? 1 : 0);
+// For every eclipse, at several heights and Sun positions down to the horizon: refraction must never fold the sky back, so exactly one Sun is drawn. node tests/ghost.js [part] [parts]
+import fs from 'fs'; import { data } from './load.js'; import { bending, horizonApp, bendTable, bendLook } from '../js/atmo.js';
+const [part = 0, parts = 1] = process.argv.slice(2).map(Number), cat = JSON.parse(fs.readFileSync(new URL('../data/catalog.json', import.meta.url))).filter((c, i) => i % parts === part); let n = 0, bad = 0, disc = 0, wide = 0;
+for (const c of cat) { const e = data.eclipse(c.i); for (const h of [.01, 1.5, 15, 30.48, 45.72]) { const l = e.local(c.lat, c.lon, h), lo = horizonApp(h), f = a => a - bending(h, Math.max(lo, a)), base = l.at ? l.at.Max.app * Math.PI / 180 : .5;
+  for (const alt of [base, lo + .002, lo + .006, lo + .012, lo + .03, lo + .06]) { const B = bendTable(h, alt), f0 = f(alt); let up = true, p = -9; n++;
+    for (let a = -.65; a <= .65; a += Math.abs(a) < .02 ? .0002 : .003) { const q = bendLook(B, a); if (q <= p) up = false; p = q; if (alt + a > lo + .003) { const d = Math.abs(q - f(alt + a) + f0); if (Math.abs(a) < .005) disc = Math.max(disc, d); else if (Math.abs(a) < .1) wide = Math.max(wide, d); } } if (!up) bad++; } } }
+console.log(cat.length, 'eclipses,', n, 'cases: sky folds back in', bad, '| off the refraction model by at most', (disc * 206265).toFixed(1) + '" on the disc,', (wide * 3437.7).toFixed(2) + "' in the corona"); process.exit(bad ? 1 : 0);

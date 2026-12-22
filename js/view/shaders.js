@@ -98,6 +98,11 @@ float clear(vec2 e) { vec4 k = uVP * vec4(uSun + uRt * e.x + uUp * e.y / uRefr.x
 // x = right, y = up (true, unrefracted) from the Sun's centre, radians
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 vec3 tone(vec3 c) { float m = max(c.r, max(c.g, c.b)); float t = m * (1.0 + m / 30.0) / (0.72 + m); t = min(t, 1.0); vec3 d = c * (t / max(m, 1e-9)); d = mix(d, vec3(t), 0.10); vec3 k = c + 0.09 * m; k = k * (1.0 + k / 30.0) / (0.72 + k); k = 1.0 - exp(-k * (1.0 + k * k * 1.6)); /* strong light fills red, then green, then blue: orange, yellow, white */ return mix(d, k, smoothstep(0.45, 0.95, t)); }
+uniform float uBend[49];
+float bend(float o) { // true height above the Sun's centre for an apparent one; rises everywhere (atmo.js bendTable)
+  float s = abs(o) / 0.006, x = clamp((sign(o) * log(s + sqrt(s * s + 1.0)) / 4.1 + 1.0) * 24.0, 0.0, 48.0); int i = min(47, int(x)); float g = x - float(i), a = uBend[max(0, i - 1)], b = uBend[i], c = uBend[i + 1], d = uBend[min(48, i + 2)], e = c - b, l = i > 0 ? b - a : e, r = i < 47 ? d - c : e, m0 = min((c - a) * 0.5, 3.0 * min(l, e)), m1 = min((d - b) * 0.5, 3.0 * min(e, r));
+  return ((2.0 * g - 3.0) * g * g + 1.0) * b + ((g - 2.0) * g + 1.0) * g * m0 + (3.0 - 2.0 * g) * g * g * c + (g - 1.0) * g * g * m1 + sign(o) * max(0.0, abs(o) - 0.180971);
+}
 float limbH(float th) { float x = fract(th / 6.2831853) * 3600.0; float i = floor(x), f = x - i; return mix(texelFetch(tLimb, ivec2(int(mod(i, 60.0)), int(floor(i / 60.0))), 0).r, texelFetch(tLimb, ivec2(int(mod(i + 1.0, 60.0)), int(mod(floor((i + 1.0) / 60.0), 60.0))), 0).r, f); }
 void main() {
   vec4 q = uInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 v = normalize(q.xyz / q.w); vec4 te = texture(tTerr, vUv); float ta = te.a;
@@ -105,7 +110,7 @@ void main() {
   vec3 c; float sky = step(ta, 0.0); vec3 Tm = pow(vec3(S.a), vec3(0.47, 1.0, 2.2)); c = te.rgb * Tm * (1.0 - sky) + S.rgb; float mu = v.z; vec3 cel = vec3(0.0);
   float cs = dot(v, uSun); vec3 Tv = sky > 0.5 ? trans(uH, max(mu, muHor(uH) + 1e-5)) : vec3(0.0); vec3 Ts = sunTrans(uH, uSun.z);
   if (cs > 0.80) {
-    vec2 a = vec2(dot(v, uRt), dot(v, uUp)); float qy = clamp(a.y, -0.0045, 0.0045); vec2 p = vec2(a.x, a.y * uRefr.x + qy * qy * uRefr.y); /* the curved term belongs to the disc only: further out it would fold back into a second Sun */ float rs = uEcl.x, px = uPx; float r = length(p) / rs; vec2 m = p - uMoon; float mr = length(m), covered = 0.0, gap = 1.0;
+    vec2 a = vec2(dot(v, uRt), dot(v, uUp)); vec2 p = vec2(a.x, bend(asin(clamp(a.y, -1.0, 1.0)))); float rs = uEcl.x, px = uPx; float r = length(p) / rs; vec2 m = p - uMoon; float mr = length(m), covered = 0.0, gap = 1.0;
     if (sky > 0.5) {
       if (mr < rs * 1.4) { float th = atan(dot(m, uLun.xy), dot(m, uLun.zw)); float lim = uEcl.y * rs * (1.0 + limbH(th) / 1737.4); covered = clamp((lim - mr) / px + 0.5, 0.0, 1.0); gap = clamp((rs - r * rs + mr - lim) / px, 0.0, 1.0); /* width of Sun left showing here, so nothing leaks once the edges meet */ }
       float disc = min(gap, min(clamp((rs - r * rs) / px + 0.5, 0.0, 1.0), 1.0 - covered)); float mm = 1.0 - sqrt(max(0.0, 1.0 - min(r, 1.0) * min(r, 1.0))); vec3 ld = vec3(1.0) - vec3(0.33, 0.44, 0.60) * mm - vec3(0.24, 0.23, 0.17) * mm * mm; float Bs = 1.0 / (PI * rs * rs) * 1.22;
@@ -123,7 +128,7 @@ void main() {
       }
     }
     if (uFilt < 0.999) { // glare from every exposed bead or crescent segment
-      vec3 gl = vec3(0.0); for (int i = 0; i < 8; i++) { if (float(i) >= uEmN) break; vec2 d = p - uEm[i].xy; float t2 = dot(d, d) * 3282.8, E = uEm[i].z * clear(uEm[i].xy); if (E <= 0.0) continue; float ang2 = atan(d.y, d.x); float rn = 0.5 + 0.17 * (sin(ang2 * 17.0 + 1.3) + sin(ang2 * 29.0 + 2.1 * sin(ang2 * 3.0)) + sin(ang2 * 61.0 + 4.0 + 1.7 * sin(ang2 * 7.0 + 1.0))); float ray = 1.0 + 0.75 * pow(clamp(rn, 0.0, 1.0), 3.0) * exp(-t2 / 90.0); gl += E * (0.55 / (t2 + 0.012) * mix(1.0, ray, 0.12 * smoothstep(0.0, 0.05, t2) + 0.88 * smoothstep(0.08, 1.2, t2)) * 0.09 + 0.004 / (pow(t2, 1.5) + 0.0004) * 0.5 + 0.02 / (t2 + 4.0)) / (1.0 + t2 / 60.0); }
+      vec3 gl = vec3(0.0); for (int i = 0; i < 8; i++) { if (float(i) >= uEmN) break; vec2 d = a - vec2(uEm[i].x, uEm[i].y / uRefr.x); float t2 = dot(d, d) * 3282.8, E = uEm[i].z * clear(uEm[i].xy); if (E <= 0.0) continue; float ang2 = atan(d.y, d.x); float rn = 0.5 + 0.17 * (sin(ang2 * 17.0 + 1.3) + sin(ang2 * 29.0 + 2.1 * sin(ang2 * 3.0)) + sin(ang2 * 61.0 + 4.0 + 1.7 * sin(ang2 * 7.0 + 1.0))); float ray = 1.0 + 0.75 * pow(clamp(rn, 0.0, 1.0), 3.0) * exp(-t2 / 90.0); gl += E * (0.55 / (t2 + 0.012) * mix(1.0, ray, 0.12 * smoothstep(0.0, 0.05, t2) + 0.88 * smoothstep(0.08, 1.2, t2)) * 0.09 + 0.004 / (pow(t2, 1.5) + 0.0004) * 0.5 + 0.02 / (t2 + 4.0)) / (1.0 + t2 / 60.0); }
       c += gl * Ts * uExp * mix(0.6, 1.0, sky) * 17.0 * uGlare * pow(smoothstep(0.80, 1.0, cs), 1.5);
     }
   }
