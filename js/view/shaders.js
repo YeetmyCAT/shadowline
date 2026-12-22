@@ -97,7 +97,7 @@ uniform vec3 uRt; uniform vec3 uUp; uniform vec3 uRefr; uniform vec2 uMoon; unif
 float clear(vec2 e) { vec4 k = uVP * vec4(uSun + uRt * e.x + uUp * e.y / uRefr.x, 0.0); vec2 u = k.xy / k.w * 0.5 + 0.5; if (k.w <= 0.0 || any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) return uOpen; float n = 0.0; vec2 px = max(vec2(1.0), 0.0022 / uPx * vec2(1.0)) / uRes; for (int i = 0; i < 5; i++) { vec2 d = i == 0 ? vec2(0.0) : i == 1 ? vec2(1, 0) : i == 2 ? vec2(-1, 0) : i == 3 ? vec2(0, 1) : vec2(0, -1); n += texture(tTerr, clamp(u + d * px, 0.0, 1.0)).a > 0.0 ? 0.0 : 0.2; } return n; }
 // x = right, y = up (true, unrefracted) from the Sun's centre, radians
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-vec3 tone(vec3 c) { float m = max(c.r, max(c.g, c.b)); float t = m * (1.0 + m / 30.0) / (0.72 + m); t = min(t, 1.0); vec3 d = c * (t / max(m, 1e-9)); return mix(d, vec3(t), 0.10 + 0.55 * smoothstep(0.75, 1.0, t)); }
+vec3 tone(vec3 c) { float m = max(c.r, max(c.g, c.b)); float t = m * (1.0 + m / 30.0) / (0.72 + m); t = min(t, 1.0); vec3 d = c * (t / max(m, 1e-9)); d = mix(d, vec3(t), 0.10); vec3 k = c + 0.09 * m; k = k * (1.0 + k / 30.0) / (0.72 + k); k = 1.0 - exp(-k * (1.0 + k * k * 1.6)); /* strong light fills red, then green, then blue: orange, yellow, white */ return mix(d, k, smoothstep(0.45, 0.95, t)); }
 float limbH(float th) { float x = fract(th / 6.2831853) * 3600.0; float i = floor(x), f = x - i; return mix(texelFetch(tLimb, ivec2(int(mod(i, 60.0)), int(floor(i / 60.0))), 0).r, texelFetch(tLimb, ivec2(int(mod(i + 1.0, 60.0)), int(mod(floor((i + 1.0) / 60.0), 60.0))), 0).r, f); }
 void main() {
   vec4 q = uInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 v = normalize(q.xyz / q.w); vec4 te = texture(tTerr, vUv); float ta = te.a;
@@ -105,10 +105,10 @@ void main() {
   vec3 c; float sky = step(ta, 0.0); vec3 Tm = pow(vec3(S.a), vec3(0.47, 1.0, 2.2)); c = te.rgb * Tm * (1.0 - sky) + S.rgb; float mu = v.z; vec3 cel = vec3(0.0);
   float cs = dot(v, uSun); vec3 Tv = sky > 0.5 ? trans(uH, max(mu, muHor(uH) + 1e-5)) : vec3(0.0); vec3 Ts = sunTrans(uH, uSun.z);
   if (cs > 0.80) {
-    vec2 a = vec2(dot(v, uRt), dot(v, uUp)); float qy = clamp(a.y, -0.0045, 0.0045); vec2 p = vec2(a.x, a.y * uRefr.x + qy * qy * uRefr.y); /* the curved term belongs to the disc only: further out it would fold back into a second Sun */ float rs = uEcl.x, px = uPx; float r = length(p) / rs; vec2 m = p - uMoon; float mr = length(m), covered = 0.0;
+    vec2 a = vec2(dot(v, uRt), dot(v, uUp)); float qy = clamp(a.y, -0.0045, 0.0045); vec2 p = vec2(a.x, a.y * uRefr.x + qy * qy * uRefr.y); /* the curved term belongs to the disc only: further out it would fold back into a second Sun */ float rs = uEcl.x, px = uPx; float r = length(p) / rs; vec2 m = p - uMoon; float mr = length(m), covered = 0.0, gap = 1.0;
     if (sky > 0.5) {
-      if (mr < rs * 1.4) { float th = atan(dot(m, uLun.xy), dot(m, uLun.zw)); float lim = uEcl.y * rs * (1.0 + limbH(th) / 1737.4); covered = clamp((lim - mr) / px + 0.5, 0.0, 1.0); }
-      float disc = clamp((rs - r * rs) / px + 0.5, 0.0, 1.0) * (1.0 - covered); float mm = 1.0 - sqrt(max(0.0, 1.0 - min(r, 1.0) * min(r, 1.0))); vec3 ld = vec3(1.0) - vec3(0.33, 0.44, 0.60) * mm - vec3(0.24, 0.23, 0.17) * mm * mm; float Bs = 1.0 / (PI * rs * rs) * 1.22;
+      if (mr < rs * 1.4) { float th = atan(dot(m, uLun.xy), dot(m, uLun.zw)); float lim = uEcl.y * rs * (1.0 + limbH(th) / 1737.4); covered = clamp((lim - mr) / px + 0.5, 0.0, 1.0); gap = clamp((rs - r * rs + mr - lim) / px, 0.0, 1.0); /* width of Sun left showing here, so nothing leaks once the edges meet */ }
+      float disc = min(gap, min(clamp((rs - r * rs) / px + 0.5, 0.0, 1.0), 1.0 - covered)); float mm = 1.0 - sqrt(max(0.0, 1.0 - min(r, 1.0) * min(r, 1.0))); vec3 ld = vec3(1.0) - vec3(0.33, 0.44, 0.60) * mm - vec3(0.24, 0.23, 0.17) * mm * mm; float Bs = 1.0 / (PI * rs * rs) * 1.22;
       if (uFilt > 0.5) { cel += disc * ld * vec3(1.0, 0.50, 0.12) * 1.7 * clamp(Ts.g * 1.6, 0.05, 1.0); }
       else {
         float pa = fract(atan(p.x * uSolN.y - p.y * uSolN.x, dot(p, uSolN.xy)) / 6.2831853 + 1.0); vec3 lum = vec3(0.0); float re = max(r, 1.0);
@@ -117,7 +117,7 @@ void main() {
         float Lc = co * 1e-6 * Bs * (1.0 - covered) * Tv.g, seen = Lc / (Lc + 0.6 * uSkyL + 1.6e-5); float cd = pow(clamp(Lc / (1.6e-6 * Bs), 0.0, 1.0), 0.50) * seen * uGlare; vec3 tint = Tv / max(max(Tv.r, Tv.g), max(Tv.b, 1e-6)); tint = mix(tint, sqrt(tint), 0.35);
         vec3 cc = tint * vec3(1.0, 0.985, 0.97) * cd * 1.55; float Lp = (pr.r + pr.g) * 1e-6 * Bs * (1.0 - covered) * Tv.r; float pd = pow(clamp(Lp / (1.5e-5 * Bs), 0.0, 3.0), 0.55) * (Lp / (Lp + 2.0 * uSkyL + 1e-7)); cc = mix(cc, vec3(1.0, 0.10, 0.24) * tint * 1.15, clamp(pd, 0.0, 1.0) * 0.92);
         cel += cc; // full Sun
-        if (disc > 0.0) { float B = Bs * uExp * disc; vec3 hue = Ts / max(Ts.r, 1e-6); float ov = log(max(B * Ts.g, 1e-9)) / 2.302585; cel += mix(hue * ld, vec3(1.0), smoothstep(1.2, 3.6, ov)) * min(B * Ts.r, 6.0); }
+        c += disc * ld * Ts * Bs * uExp;
         // earthshine on the Moon's night side, only when the sky is dark enough
         if (covered > 0.0 && r < 1.3) { vec2 mq = vec2(dot(m, uLun.xy), dot(m, uLun.zw)) / (uEcl.y * rs); float zz = sqrt(max(0.0, 1.0 - dot(mq, mq))); vec3 n = uLv * zz + uLe * mq.x + uLn * mq.y; vec2 muv = vec2(atan(n.y, n.x) / 6.2831853 + 0.5, asin(clamp(n.z, -1.0, 1.0)) / PI + 0.5); float al = pow(textureLod(tMoon, muv, 0.0).g, 2.2); float Le = al * 1.1e-5 * Tv.g; cel += covered * vec3(0.85, 0.93, 1.0) * 0.08 * al * Le / (Le + uSkyL * 0.8 + 1e-7); }
       }
