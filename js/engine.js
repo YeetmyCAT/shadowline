@@ -167,13 +167,14 @@ export class Eclipse {
         res.kind = kind; const go = dir => { let T = bT, s = 8; while (mf(T) > 0 && Math.abs(T - bT) < 1200) T += dir * s; return root(mf, T - dir * s, T); };
         res.C2 = go(-1); res.C3 = go(1); res.dur = res.C3 - res.C2; res.Tc = bT; res.obsc = kind === 'total' ? 1 : (w.rm / w.rs) ** 2;
         const f2 = T => { const z = V(T); return Math.abs(z.rs - z.rm) - z.sep; }; if (f2(Tm) > 0) { const g2 = d => { let T = Tm; while (f2(T) > 0 && Math.abs(T - Tm) < 1200) T += d * 8; return root(f2, T - d * 8, T); }; res.smooth = [g2(-1), g2(1)]; }
+        res.real = res.dur; if (res.smooth) res.dur = res.smooth[1] - res.smooth[0]; // published lengths use a perfectly round Moon; `real` keeps the length with its mountains, which C2 and C3 follow
       }
     }
     const pos = T => { const z = V(T), A = this.altaz(z.su, lat, lon, T); return { T, alt: A.alt * R2D, az: A.az * R2D, app: trueToApp(h, A.alt) * R2D, up: A.alt > hz }; };
     res.at = {}; for (const k of ['C1', 'C2', 'T', 'C3', 'C4']) if (res[k] !== undefined) res.at[k === 'T' ? 'Max' : k] = pos(res[k]);
     res.visible = Object.values(res.at).some(p => p.up); res.maxUp = res.at.Max.up; res.centralUp = res.dur > 0 && (pos((res.C2 + res.C3) / 2).up || res.at.C2.up || res.at.C3.up);
     if (res.dur > 0) {                              // the part of the central phase that is above the horizon
-      const u2 = res.at.C2.up, u3 = res.at.C3.up, hzf = T => pos(T).alt * D2R - hz; res.durSeen = u2 && u3 ? res.dur : u2 || u3 ? (() => { const c = root(hzf, res.C2, res.C3); return u2 ? c - res.C2 : res.C3 - c; })() : 0;
+      const u2 = res.at.C2.up, u3 = res.at.C3.up, hzf = T => pos(T).alt * D2R - hz; res.durSeen = u2 && u3 ? res.dur : u2 || u3 ? (() => { const c = root(hzf, res.C2, res.C3); return Math.min(res.dur, u2 ? c - res.C2 : res.C3 - c); })() : 0;
     }
     // sunrise and sunset inside the event
     let pa = pos(res.C1).up; for (let T = res.C1 + 120; T <= res.C4 + 120; T += 120) { const u = pos(T).up; if (u !== pa) { const c = root(t => pos(t).alt * D2R - hz, T - 120, T); if (u) res.sunrise = c; else res.sunset = c; } pa = u; }

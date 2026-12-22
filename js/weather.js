@@ -11,6 +11,17 @@ export async function climate(ms) {
 }
 const get = async u => { const r = await fetch(u), j = await r.json(); if (!r.ok || j.error) throw new Error(r.status === 429 ? 'Weather service limit reached. Try again later.' : j.reason || r.status); return j; };
 const iso = t => new Date(t).toISOString().slice(0, 10), V = 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,temperature_2m';
+/* What satellites saw at this hour (NASA CERES, 2001 on): was the Sun out, dimmed or blocked? Judged by direct sunlight against a clear sky. */
+export async function satellite(lat, lon, ms) {
+  const d = new Date(ms), H = d.getUTCHours(), Y = [], days = [], years = [], z = t => iso(t).replace(/-/g, ''); lon = ((lon + 540) % 360) - 180; let bad = 0;
+  for (let y = 2001; y <= new Date().getUTCFullYear(); y++) { const t = Date.UTC(y, d.getUTCMonth(), d.getUTCDate()); if (t + 4 * 864e5 < Date.now()) Y.push([y, t]); }
+  await Promise.all([0, 1, 2, 3].map(async () => { while (Y.length) { const [y, t] = Y.shift(); try {
+    const r = await fetch(`https://power.larc.nasa.gov/api/temporal/hourly/point?parameters=CLOUD_AMT,ALLSKY_SFC_SW_DNI,CLRSKY_SFC_SW_DNI&community=RE&longitude=${lon.toFixed(3)}&latitude=${lat.toFixed(3)}&format=JSON&time-standard=UTC&start=${z(t - 4 * 864e5)}&end=${z(t + 4 * 864e5)}`, { signal: AbortSignal.timeout(20000) }), p = (await r.json()).properties.parameter, o = [];
+    for (const k in p.CLOUD_AMT) if (+k.slice(8) === H && p.CLOUD_AMT[k] >= 0) { const a = p.ALLSKY_SFC_SW_DNI[k], c = p.CLRSKY_SFC_SW_DNI[k]; o.push({ c: p.CLOUD_AMT[k], s: a >= 0 && c > 40 ? a / c : null }); }
+    if (o.length) { days.push(...o); years.push({ y, c: o.reduce((a, x) => a + x.c, 0) / o.length }); } } catch { bad++; } } }));
+  if (days.length < 60) throw new Error('No satellite record here.'); const s = days.filter(x => x.s !== null), sun = s.length > days.length * .6, f = (a, g) => a.filter(g).length / a.length;
+  return { n: sun ? s.length : days.length, sun, cloud: days.reduce((a, x) => a + x.c, 0) / days.length, out: sun ? f(s, x => x.s >= .75) : f(days, x => x.c < 25), blocked: sun ? f(s, x => x.s < .25) : f(days, x => x.c > 80), years: years.sort((a, b) => a.y - b.y), bad };
+}
 export async function history(lat, lon, ms, years = 14) { // same hour, +-4 days, each past year (ERA5)
   const d = new Date(ms), now = Date.now(), last = new Date(now - 10 * 864e5).getUTCFullYear(), jobs = []; lon = ((lon + 540) % 360) - 180;
   for (let y = last; y > last - years; y--) { const t = Date.UTC(y, d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes()); if (t + 4 * 864e5 > now - 6 * 864e5) continue; jobs.push([y, t]); }

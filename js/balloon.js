@@ -1,5 +1,5 @@
 // Weather-balloon flight model driven by real GFS / ECMWF winds from Open-Meteo.
-// Nothing is simulated above the top of the wind data (10 hPa, about 31 km / 103,000 ft).
+// Wind data tops out at 10 hPa (about 31 km / 103,000 ft). Targets must be below that; any climb past it before burst keeps the highest wind, and the app says so.
 import { stdAtm } from './atmo.js'; import { getJSON } from './net.js';
 const D2R = Math.PI / 180, R = 6371008.8, G0 = 9.80665, KMH = 1 / 3.6;
 export const LEVELS = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150, 100, 70, 50, 40, 30, 20, 15, 10];
@@ -17,6 +17,11 @@ export async function fetchColumns(pts, ms0, ms1, model = 'gfs_global') {
     return (Array.isArray(j) ? j : [j]).map((d, i) => column(d, pts[i]));
   })();
   cache.set(url, p); p.catch(() => cache.delete(url)); return p;
+}
+/* The forecast exactly as it was issued at one past run time (kept for some months, up to 50 hPa, about 67,000 ft). */
+export async function fetchRun(pts, run, model = 'gfs_global') {
+  const j = await getJSON(`https://single-runs-api.open-meteo.com/v1/forecast?latitude=${pts.map(p => p[0].toFixed(3))}&longitude=${pts.map(p => p[1].toFixed(3))}&hourly=${LEVELS.filter(l => l >= 50).flatMap(l => [`wind_speed_${l}hPa`, `wind_direction_${l}hPa`, `geopotential_height_${l}hPa`])},wind_speed_10m,wind_direction_10m&models=${model}&run=${new Date(run).toISOString().slice(0, 16)}&forecast_days=5&timezone=GMT`), c = (Array.isArray(j) ? j : [j]).map((d, i) => column(d, pts[i]));
+  if (!c.every(k => k.prof.some(p => p.length > 6))) throw new Error('That forecast is no longer kept.'); return c;
 }
 function column(d, pt) {
   const H = d.hourly, time = H.time.map(t => Date.parse(t + 'Z')), lev = [];
@@ -67,7 +72,7 @@ export const bearing = (a, b) => (Math.atan2(Math.sin((b.lon - a.lon) * D2R) * M
 async function along(track, ms0, ms1, model) { const p = track.pts, pick = [0, .25, .5, .75, 1].map(f => p[Math.min(p.length - 1, Math.round(f * (p.length - 1)))]), pts = []; for (const q of pick) if (!pts.some(r => Math.hypot(r[0] - q.lat, (r[1] - q.lon) * Math.cos(q.lat * D2R)) < 0.15)) pts.push([q.lat, q.lon]); return fetchColumns(pts, ms0, ms1, model); }
 export async function solveWithWinds(target, ms, cfg, model, h0) {
   const a = ms - 5 * 36e5, b = ms + 5 * 36e5, c0 = await fetchColumns([[target.lat, target.lon]], a, b, model); if (!(c0[0].top > 0)) throw new Error('No wind data for this place and date.');
-  if (cfg.burst > c0[0].top + 900) throw new Error(`Wind data ends at ${Math.round(c0[0].top * 3.28084 / 1000)},000 ft here.`);
+  if (target.h > c0[0].top + 900) throw new Error(`Wind data ends at ${Math.round(c0[0].top * 3.28084 / 1000)},000 ft here.`);
   const rough = solveLaunch(c0, target, ms, cfg, h0), cols = await along(rough, a, b, model); return { flight: solveLaunch(cols, target, ms, cfg, h0), cols };
 }
 /* Same calendar date in past years: the honest answer when the eclipse is beyond any forecast. */
@@ -76,7 +81,7 @@ export async function ensemble(target, ms, cfg, h0, onOne) {
   for (let y = HIST_FROM; y <= new Date(now).getUTCFullYear(); y++) { const t = Date.UTC(y, d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()); if (t > now - 9 * 864e5 || t < Date.UTC(2021, 3, 1)) continue; jobs.push([y, t]); }
   const runs = []; await Promise.all(jobs.map(async ([y, t]) => {
     const cols = await fetchColumns([[target.lat, target.lon]], t - 3.4 * 864e5, t + 3.4 * 864e5, 'gfs_global');
-    for (const k of [-3, 0, 3]) { const tt = t + k * 864e5; try { if (cfg.burst > cols[0].top + 900) throw new Error('top'); runs.push({ year: y, day: k, shift: tt - ms, flight: solveLaunch(cols, target, tt, cfg, h0), cols, t: tt }); } catch (e) { hits.push(e); } } onOne?.(runs.length, jobs.length * 3);
+    for (const k of [-3, 0, 3]) { const tt = t + k * 864e5; try { if (target.h > cols[0].top + 900) throw new Error('top'); runs.push({ year: y, day: k, shift: tt - ms, flight: solveLaunch(cols, target, tt, cfg, h0), cols, t: tt }); } catch (e) { hits.push(e); } } onOne?.(runs.length, jobs.length * 3);
   }));
   if (!runs.length) throw new Error('No usable archived winds for this place.'); runs.sort((a, b) => a.t - b.t); return runs;
 }

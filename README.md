@@ -1,5 +1,9 @@
 # Shadowline
 
+## [▶ Open the app](https://yeetmycat.github.io/shadowline/)
+
+This page only stores the code. The app itself is at **https://yeetmycat.github.io/shadowline/**. Nothing to download: open the link on a phone or computer. To install it, use Share, then Add to Home Screen (iPhone, Safari), or the menu, then Install app (Android, Chrome).
+
 Solar eclipse paths from 1900 to 2200, from sea level to 150,000 feet, with weather-balloon planning and a realistic simulator. It runs in the browser on a phone or computer and works offline once installed.
 
 ## What it does
@@ -7,6 +11,10 @@ Solar eclipse paths from 1900 to 2200, from sea level to 150,000 feet, with weat
 - **Paths:** centre line, limits, times and length for every total, annular and hybrid eclipse, plus partial ones. The edge uses real terrain and the Moon's measured mountains and valleys, so it is slightly ragged.
 - **Altitude:** the shadow moves sideways with height because sunlight arrives at an angle. Pick any altitude to see the shifted path.
 - **Balloon:** finds a launch site for a chosen altitude, simulates the flight with forecast or past winds, and opens the same launch in the SondeHub predictor.
+- **Balloon set-up:** balloon size, payload weight, parachute and gas set the burst height, landing speed and gas needed.
+- **Prediction test:** a small tool at the bottom of the Balloon tab flies the model against real weather balloons, on any day.
+- **Lengths:** shown the way almanacs publish them, for a perfectly round Moon. The spot page also gives the length with the Moon's real mountains, usually a few seconds shorter.
+- **Past weather:** NASA satellite record for the eclipse's own hour and date since 2001: Sun in the clear, dimmed or blocked.
 - **Best places:** ranks the path by cloud, length and wind.
 - **Simulator:** real imagery and terrain, volumetric air, beads, diamond ring, corona, any altitude, eye view to 1200 mm. Clouds are left out on purpose.
 
@@ -23,7 +31,7 @@ Earth's future rotation is the main unknown. Its effect is under 0.1 km now and 
 
 ## Data
 
-JPL DE440, LRO LOLA lunar topography, IERS Earth rotation, ERA5 climatology (WeatherBench 2), Open-Meteo, Terrarium elevation tiles (Mapzen, AWS), Esri World Imagery, OpenStreetMap Nominatim, SondeHub.
+JPL DE440, LRO LOLA lunar topography, IERS Earth rotation, NASA POWER and CERES satellite clouds, Iowa State radiosonde archive, ERA5 climatology (WeatherBench 2), Open-Meteo, Terrarium elevation tiles (Mapzen, AWS), Esri World Imagery, OpenStreetMap Nominatim, SondeHub.
 
 ## Development
 

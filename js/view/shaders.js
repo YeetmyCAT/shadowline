@@ -104,9 +104,8 @@ void main() {
   vec2 g = vUv * uSRes - 0.5, i0 = floor(g), f = g - i0; vec4 S = vec4(0.0); float W = 0.0; for (int k = 0; k < 4; k++) { vec2 d = vec2(float(k & 1), float(k >> 1)), uv = (i0 + d + 0.5) / uSRes; float a = texture(tTerr, uv).a, w = (d.x > 0.5 ? f.x : 1.0 - f.x) * (d.y > 0.5 ? f.y : 1.0 - f.y) * (exp(-abs(log((a + 1e-4) / (ta + 1e-4))) * 5.0) + 1e-3); S += w * texture(tSky, uv); W += w; } S /= W;
   vec3 c; float sky = step(ta, 0.0); vec3 Tm = pow(vec3(S.a), vec3(0.47, 1.0, 2.2)); c = te.rgb * Tm * (1.0 - sky) + S.rgb; float mu = v.z; vec3 cel = vec3(0.0);
   float cs = dot(v, uSun); vec3 Tv = sky > 0.5 ? trans(uH, max(mu, muHor(uH) + 1e-5)) : vec3(0.0); vec3 Ts = sunTrans(uH, uSun.z);
-  if (uFilt > 0.5) { c *= 0.0; }
   if (cs > 0.80) {
-    vec2 a = vec2(dot(v, uRt), dot(v, uUp)); vec2 p = vec2(a.x, a.y * uRefr.x + a.y * a.y * uRefr.y); float rs = uEcl.x, px = uPx; float r = length(p) / rs; vec2 m = p - uMoon; float mr = length(m), covered = 0.0;
+    vec2 a = vec2(dot(v, uRt), dot(v, uUp)); float qy = clamp(a.y, -0.0045, 0.0045); vec2 p = vec2(a.x, a.y * uRefr.x + qy * qy * uRefr.y); /* the curved term belongs to the disc only: further out it would fold back into a second Sun */ float rs = uEcl.x, px = uPx; float r = length(p) / rs; vec2 m = p - uMoon; float mr = length(m), covered = 0.0;
     if (sky > 0.5) {
       if (mr < rs * 1.4) { float th = atan(dot(m, uLun.xy), dot(m, uLun.zw)); float lim = uEcl.y * rs * (1.0 + limbH(th) / 1737.4); covered = clamp((lim - mr) / px + 0.5, 0.0, 1.0); }
       float disc = clamp((rs - r * rs) / px + 0.5, 0.0, 1.0) * (1.0 - covered); float mm = 1.0 - sqrt(max(0.0, 1.0 - min(r, 1.0) * min(r, 1.0))); vec3 ld = vec3(1.0) - vec3(0.33, 0.44, 0.60) * mm - vec3(0.24, 0.23, 0.17) * mm * mm; float Bs = 1.0 / (PI * rs * rs) * 1.22;
@@ -123,12 +122,12 @@ void main() {
         if (covered > 0.0 && r < 1.3) { vec2 mq = vec2(dot(m, uLun.xy), dot(m, uLun.zw)) / (uEcl.y * rs); float zz = sqrt(max(0.0, 1.0 - dot(mq, mq))); vec3 n = uLv * zz + uLe * mq.x + uLn * mq.y; vec2 muv = vec2(atan(n.y, n.x) / 6.2831853 + 0.5, asin(clamp(n.z, -1.0, 1.0)) / PI + 0.5); float al = pow(textureLod(tMoon, muv, 0.0).g, 2.2); float Le = al * 1.1e-5 * Tv.g; cel += covered * vec3(0.85, 0.93, 1.0) * 0.08 * al * Le / (Le + uSkyL * 0.8 + 1e-7); }
       }
     }
-    if (uFilt < 0.5) { // glare from every exposed bead or crescent segment
-      vec3 gl = vec3(0.0); for (int i = 0; i < 8; i++) { if (float(i) >= uEmN) break; vec2 d = p - uEm[i].xy; float t2 = dot(d, d) * 3282.8, E = uEm[i].z * clear(uEm[i].xy); if (E <= 0.0) continue; float ang2 = atan(d.y, d.x); float rn = 0.5 + 0.17 * (sin(ang2 * 17.0 + 1.3) + sin(ang2 * 29.0 + 2.1 * sin(ang2 * 3.0)) + sin(ang2 * 61.0 + 4.0 + 1.7 * sin(ang2 * 7.0 + 1.0))); float ray = 1.0 + 0.75 * pow(clamp(rn, 0.0, 1.0), 3.0) * exp(-t2 / 90.0); gl += E * (0.55 / (t2 + 0.012) * mix(1.0, ray, 0.12 * smoothstep(0.0, 0.05, t2) + 0.88 * smoothstep(0.08, 1.2, t2)) * 0.09 + 0.004 / (pow(t2, 1.5) + 0.0004) * 0.5 + 0.02 / (t2 + 4.0)); }
+    if (uFilt < 0.999) { // glare from every exposed bead or crescent segment
+      vec3 gl = vec3(0.0); for (int i = 0; i < 8; i++) { if (float(i) >= uEmN) break; vec2 d = p - uEm[i].xy; float t2 = dot(d, d) * 3282.8, E = uEm[i].z * clear(uEm[i].xy); if (E <= 0.0) continue; float ang2 = atan(d.y, d.x); float rn = 0.5 + 0.17 * (sin(ang2 * 17.0 + 1.3) + sin(ang2 * 29.0 + 2.1 * sin(ang2 * 3.0)) + sin(ang2 * 61.0 + 4.0 + 1.7 * sin(ang2 * 7.0 + 1.0))); float ray = 1.0 + 0.75 * pow(clamp(rn, 0.0, 1.0), 3.0) * exp(-t2 / 90.0); gl += E * (0.55 / (t2 + 0.012) * mix(1.0, ray, 0.12 * smoothstep(0.0, 0.05, t2) + 0.88 * smoothstep(0.08, 1.2, t2)) * 0.09 + 0.004 / (pow(t2, 1.5) + 0.0004) * 0.5 + 0.02 / (t2 + 4.0)) / (1.0 + t2 / 60.0); }
       c += gl * Ts * uExp * mix(0.6, 1.0, sky) * 17.0 * uGlare * pow(smoothstep(0.80, 1.0, cs), 1.5);
     }
   }
-  vec3 b = tone(c * 1.0); b = 1.0 - (1.0 - b) * (1.0 - tone(cel)); b = srgb(b); float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; o = vec4(b + n / 255.0, 1.0);
+  c *= 1.0 - uFilt; vec3 b = tone(c); b = 1.0 - (1.0 - b) * (1.0 - tone(cel)); b = srgb(b); float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; o = vec4(b + n / 255.0, 1.0);
 }`;
 export const METER = `precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tTerr; uniform sampler2D tSky; uniform float uExp;
 void main() { vec4 t = texture(tTerr, vUv), s = texture(tSky, vUv); vec3 c = (t.rgb * s.a + s.rgb) / uExp; float l = clamp((log2(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-12)) + 40.0) / 44.0, 0.0, 1.0); float a = floor(l * 255.0) / 255.0; o = vec4(a, (l - a) * 255.0, t.a > 0.0 ? 1.0 : 0.0, 1.0); }`;
