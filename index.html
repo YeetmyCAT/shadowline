@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shadowline</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="description" content="Solar eclipse paths to 2200, seen from the ground to 150,000 feet, with weather-balloon planning and a realistic simulator.">
+<meta name="theme-color" content="#070b16">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Shadowline">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-192.png"><link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="map"></div>
+<div id="mapbtns">
+  <button id="b-globe" aria-label="Globe or flat map">Globe</button><button id="b-layers" aria-label="Map layers">Layers</button><button id="b-loc" aria-label="My location">Locate</button><button id="b-fit" aria-label="Show whole path">Path</button>
+</div>
+<div id="layers" class="pop" hidden></div>
+<div id="legend"></div>
+<section id="panel">
+  <div id="grab"><i></i></div>
+  <header id="head">
+    <button id="prev" class="ico" aria-label="Previous eclipse">‹</button>
+    <button id="pick"><b id="e-title">Loading…</b><span id="e-sub"></span></button>
+    <button id="next" class="ico" aria-label="Next eclipse">›</button>
+  </header>
+  <div id="time"><button id="play" class="ico" aria-label="Play">▶</button><input id="scrub" type="range" min="0" max="1000" value="500" aria-label="Time"><output id="clock"></output></div>
+  <nav id="tabs"><button data-t="spot" class="on">Spot</button><button data-t="balloon">Balloon</button><button data-t="places">Best places</button><button data-t="about">Eclipse</button></nav>
+  <div id="body"></div>
+</section>
+<div id="picker" class="sheet" hidden></div>
+<div id="sim" hidden></div>
+<div id="toast" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script><script src="vendor/tz-lookup.js"></script><script src="vendor/astronomy.browser.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
